@@ -51,10 +51,11 @@ function Exec([string[]]$cmd) {
   return $code
 }
 function Run($what, [string[]]$cmd) { Say "  $what..."; $code = Exec $cmd; if ($code -ne 0) { Fail "$what failed (exit code $code)." } }
-function Winget($id, $what) {
+function Install-WingetPackage($id, $what) {
   if (-not (Ask "  Install $what now (winget)?")) { Fail "$what is required." }
-  if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { Fail "winget is missing. Install 'App Installer' from the Microsoft Store, or install $what yourself." }
-  Exec (@('winget', 'install', '-e', '--id', $id, '--accept-package-agreements', '--accept-source-agreements') + $args) | Out-Null
+  if (-not (Get-Command winget.exe -CommandType Application -ErrorAction SilentlyContinue)) { Fail "winget is missing. Install 'App Installer' from the Microsoft Store, or install $what yourself." }
+  $code = Exec (@('winget.exe', 'install', '-e', '--id', $id, '--accept-package-agreements', '--accept-source-agreements') + $args)
+  if ($code -ne 0) { Fail "$what installation failed (winget exit code $code)." }
   Refresh-Path
 }
 
@@ -62,6 +63,8 @@ Say "SkiFree: Reborn - setup" 'White'
 
 # ---------------------------------------------------------------- tools
 Step 1 "Checking the tools"
+# The graphical launcher may have inherited PATH before tools were installed.
+Refresh-Path
 # A Python that answers "Python 3.x" (the Store's placeholder answers nothing).
 function Find-Python {
   foreach ($c in @(@('py', '-3'), @('python'), @('python3'))) {
@@ -76,21 +79,21 @@ function Find-Python {
 $py = Find-Python
 if (-not $py) {
   Say "  Python 3 is not installed."
-  Winget 'Python.Python.3.12' 'Python 3.12 (for your user only, about 30 MB)' '--scope' 'user'
+  Install-WingetPackage 'Python.Python.3.12' 'Python 3.12 (for your user only, about 30 MB)' '--scope' 'user'
   $py = Find-Python
   if (-not $py) { Fail "Python installed, but Windows has not picked it up yet: close this window and run Setup.cmd again." }
 }
 Say "  Python: $($py -join ' ')"
 if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) {
   Say "  CMake is not installed."
-  Winget 'Kitware.CMake' 'CMake (about 30 MB)'
+  Install-WingetPackage 'Kitware.CMake' 'CMake (about 30 MB)'
   if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) { Fail "CMake installed, but Windows has not picked it up yet: close this window and run Setup.cmd again." }
 }
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 function Find-VS { if (Test-Path $vswhere) { & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath } }
 if (-not (Find-VS)) {
   Say "  Visual Studio's C++ tools are not installed."
-  Winget 'Microsoft.VisualStudio.2022.BuildTools' 'the Visual Studio 2022 Build Tools with C++ (about 3 GB, asks for admin)' '--override' '--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended'
+  Install-WingetPackage 'Microsoft.VisualStudio.2022.BuildTools' 'the Visual Studio 2022 Build Tools with C++ (about 3 GB, asks for admin)' '--override' '--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended'
   if (-not (Find-VS)) { Fail "the Visual Studio Build Tools did not install. Install them with 'Desktop development with C++', then run Setup.cmd again." }
 }
 Say "  Visual Studio: $(Find-VS)"
